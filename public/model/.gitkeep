@@ -1,0 +1,7 @@
+# Model BISINDO TensorFlow.js
+# 
+# Letakkan file hasil konversi model di folder ini:
+# - model.json
+# - group1-shard1of1.bin (atau file .bin lainnya)
+#
+# Lihat /scripts/convert-model.md untuk panduan konversi

@@ -1,0 +1,898 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BISINDO Sign Language Recognition</title>
+    <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <style>
+        :root {
+            --primary: #2563eb;
+            --primary-dark: #1d4ed8;
+            --success: #10b981;
+            --warning: #f59e0b;
+            --danger: #ef4444;
+            --bg-dark: #0f172a;
+            --bg-card: #1e293b;
+            --text-primary: #f1f5f9;
+            --text-secondary: #94a3b8;
+        }
+        
+        body {
+            background-color: var(--bg-dark);
+            color: var(--text-primary);
+            font-family: 'Inter', system-ui, sans-serif;
+        }
+        
+        .card {
+            background-color: var(--bg-card);
+            border-radius: 12px;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        
+        .video-container {
+            position: relative;
+            background: #000;
+            border-radius: 12px;
+            overflow: hidden;
+        }
+        
+        .video-container img {
+            width: 100%;
+            height: auto;
+        }
+        
+        .prediction-letter {
+            font-size: 8rem;
+            font-weight: 800;
+            background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+        
+        .prediction-letter.no-hand {
+            background: linear-gradient(135deg, #6b7280, #4b5563);
+            -webkit-background-clip: text;
+            background-clip: text;
+        }
+        
+        .confidence-bar {
+            height: 8px;
+            background-color: rgba(255,255,255,0.1);
+            border-radius: 4px;
+            overflow: hidden;
+        }
+        
+        .confidence-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #3b82f6, #10b981);
+            transition: width 0.3s ease;
+        }
+        
+        .stability-bar {
+            height: 12px;
+            background-color: rgba(255,255,255,0.1);
+            border-radius: 6px;
+            overflow: hidden;
+        }
+        
+        .stability-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #f59e0b, #10b981);
+            transition: width 0.1s linear;
+        }
+        
+        .alphabet-grid {
+            display: grid;
+            grid-template-columns: repeat(13, 1fr);
+            gap: 4px;
+        }
+        
+        .alphabet-item {
+            aspect-ratio: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(255,255,255,0.05);
+            border-radius: 6px;
+            font-weight: 600;
+            transition: all 0.2s;
+        }
+        
+        .alphabet-item.active {
+            background: var(--primary);
+            transform: scale(1.1);
+        }
+        
+        .alphabet-item.saved {
+            background: var(--success);
+        }
+        
+        .status-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 0.875rem;
+            font-weight: 500;
+        }
+        
+        .status-badge.live {
+            background: rgba(16, 185, 129, 0.2);
+            color: #10b981;
+        }
+        
+        .status-badge.demo {
+            background: rgba(245, 158, 11, 0.2);
+            color: #f59e0b;
+        }
+        
+        .status-badge.offline {
+            background: rgba(239, 68, 68, 0.2);
+            color: #ef4444;
+        }
+        
+        .status-badge.no-hand {
+            background: rgba(107, 114, 128, 0.2);
+            color: #9ca3af;
+        }
+        
+        .pulse {
+            animation: pulse 2s infinite;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        
+        .word-display {
+            min-height: 60px;
+            background: rgba(255,255,255,0.05);
+            border-radius: 8px;
+            padding: 16px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 1.5rem;
+            letter-spacing: 0.1em;
+        }
+        
+        .history-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 8px 12px;
+            background: rgba(255,255,255,0.05);
+            border-radius: 8px;
+        }
+        
+        .history-item.auto-saved {
+            border-left: 3px solid var(--success);
+        }
+        
+        .btn-primary {
+            background: var(--primary);
+            color: white;
+            padding: 10px 20px;
+            border-radius: 8px;
+            font-weight: 600;
+            transition: all 0.2s;
+        }
+        
+        .btn-primary:hover {
+            background: var(--primary-dark);
+        }
+        
+        .btn-secondary {
+            background: rgba(255,255,255,0.1);
+            color: white;
+            padding: 10px 20px;
+            border-radius: 8px;
+            font-weight: 600;
+            transition: all 0.2s;
+        }
+        
+        .btn-secondary:hover {
+            background: rgba(255,255,255,0.2);
+        }
+        
+        .btn-success {
+            background: var(--success);
+            color: white;
+            padding: 10px 20px;
+            border-radius: 8px;
+            font-weight: 600;
+            transition: all 0.2s;
+        }
+        
+        .btn-success:hover {
+            background: #059669;
+        }
+        
+        .btn-danger {
+            background: var(--danger);
+            color: white;
+            padding: 10px 20px;
+            border-radius: 8px;
+            font-weight: 600;
+            transition: all 0.2s;
+        }
+        
+        .auto-save-indicator {
+            padding: 8px 16px;
+            background: rgba(16, 185, 129, 0.2);
+            border: 1px solid rgba(16, 185, 129, 0.5);
+            border-radius: 8px;
+            color: #10b981;
+            font-weight: 500;
+            animation: fadeIn 0.3s ease;
+        }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        .hand-status {
+            padding: 8px 16px;
+            border-radius: 8px;
+            font-weight: 500;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .hand-status.detected {
+            background: rgba(16, 185, 129, 0.2);
+            color: #10b981;
+        }
+        
+        .hand-status.not-detected {
+            background: rgba(239, 68, 68, 0.2);
+            color: #ef4444;
+        }
+    </style>
+</head>
+<body class="min-h-screen">
+    <!-- Header -->
+    <header class="border-b border-gray-800 py-4">
+        <div class="container mx-auto px-4">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 bg-blue-600 rounded-lg flex items-center justify-center">
+                        <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 11.5V14m0-2.5v-6a1.5 1.5 0 113 0m-3 6a1.5 1.5 0 00-3 0v2a7.5 7.5 0 0015 0v-5a1.5 1.5 0 00-3 0m-6-3V11m0-5.5v-1a1.5 1.5 0 013 0v1m0 0V11m0-5.5a1.5 1.5 0 013 0v3m0 0V11"></path>
+                        </svg>
+                    </div>
+                    <div>
+                        <h1 class="text-xl font-bold">BISINDO Recognition</h1>
+                        <p class="text-sm text-gray-400">Sistem Pengenalan Bahasa Isyarat Indonesia Real-Time</p>
+                    </div>
+                </div>
+                <div id="modelStatus" class="status-badge offline">
+                    <span class="w-2 h-2 rounded-full bg-current"></span>
+                    <span>Loading...</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="container mx-auto px-4 py-6">
+        <div class="grid lg:grid-cols-3 gap-6">
+            <!-- Left Column: Video & Controls -->
+            <div class="lg:col-span-2 space-y-6">
+                <!-- Video Feed -->
+                <div class="card p-4">
+                    <div class="video-container">
+                        <img id="videoFeed" src="" alt="Video Feed" style="display: none;">
+                        <div id="videoPlaceholder" class="flex flex-col items-center justify-center py-32 text-gray-400">
+                            <svg class="w-20 h-20 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"></path>
+                            </svg>
+                            <p>Klik "Mulai Kamera" untuk memulai</p>
+                        </div>
+                    </div>
+                    
+                    <div class="flex items-center justify-between mt-4">
+                        <div id="handStatus" class="hand-status not-detected" style="display: none;">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 11.5V14m0-2.5v-6a1.5 1.5 0 113 0m-3 6a1.5 1.5 0 00-3 0v2a7.5 7.5 0 0015 0v-5a1.5 1.5 0 00-3 0m-6-3V11m0-5.5v-1a1.5 1.5 0 013 0v1m0 0V11m0-5.5a1.5 1.5 0 013 0v3m0 0V11"></path>
+                            </svg>
+                            <span id="handStatusText">Tidak ada tangan</span>
+                        </div>
+                        <div class="flex gap-2">
+                            <button id="startBtn" onclick="startCamera()" class="btn-primary flex items-center gap-2">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"></path>
+                                </svg>
+                                Mulai Kamera
+                            </button>
+                            <button id="stopBtn" onclick="stopCamera()" class="btn-danger flex items-center gap-2" style="display: none;">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 10a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1v-4z"></path>
+                                </svg>
+                                Stop Kamera
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Auto-Save Progress -->
+                <div class="card p-4" id="stabilityCard" style="display: none;">
+                    <div class="flex items-center justify-between mb-2">
+                        <h3 class="text-lg font-semibold flex items-center gap-2">
+                            <svg class="w-5 h-5 text-yellow-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                            </svg>
+                            Auto-Save Timer
+                        </h3>
+                        <span id="stabilityTime" class="text-sm text-gray-400">0.0s / 3.0s</span>
+                    </div>
+                    <div class="stability-bar">
+                        <div class="stability-fill" id="stabilityBar" style="width: 0%"></div>
+                    </div>
+                    <p class="text-sm text-gray-400 mt-2">Tahan huruf yang sama selama 3 detik untuk menyimpan otomatis</p>
+                </div>
+
+                <!-- Word Builder with TTS -->
+                <div class="card p-4">
+                    <div class="flex items-center justify-between mb-2">
+                        <h3 class="text-lg font-semibold">Pembentuk Kata</h3>
+                        <div id="autoSaveNotif" class="auto-save-indicator" style="display: none;">
+                            Huruf tersimpan otomatis!
+                        </div>
+                    </div>
+                    <p class="text-sm text-gray-400 mb-4">Huruf akan tersimpan otomatis setelah 3 detik stabil, atau tekan tombol manual</p>
+                    
+                    <div class="flex items-center gap-4">
+                        <div class="flex-1 word-display" id="formedWord">
+                            <span class="text-gray-500">Belum ada huruf</span>
+                        </div>
+                        <div class="flex flex-col gap-2">
+                            <button onclick="addCurrentLetter()" class="btn-primary" id="addLetterBtn" disabled>+ Manual</button>
+                            <button onclick="speakWord()" class="btn-success flex items-center gap-2" id="speakBtn" disabled title="Mengeja huruf lalu mengucapkan kata">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path>
+                                </svg>
+                                Eja + Ucapkan
+                            </button>
+                            <button onclick="speakWordOnly()" class="btn-success flex items-center gap-2" id="speakWordBtn" disabled title="Langsung ucapkan kata saja">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z"></path>
+                                </svg>
+                                Ucapkan Kata
+                            </button>
+                            <button onclick="clearWord()" class="btn-secondary">Hapus</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Instructions -->
+                <div class="card p-4">
+                    <h3 class="text-lg font-semibold mb-4 flex items-center gap-2">
+                        <svg class="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                        </svg>
+                        Petunjuk Penggunaan
+                    </h3>
+                    <div class="grid md:grid-cols-2 gap-6 text-sm text-gray-400">
+                        <div>
+                            <p class="font-medium text-white mb-2">Cara Menggunakan:</p>
+                            <ol class="list-decimal list-inside space-y-1">
+                                <li>Klik "Mulai Kamera" untuk mengaktifkan webcam</li>
+                                <li>Posisikan tangan di dalam area deteksi (kotak)</li>
+                                <li>Kotak akan berubah <span class="text-green-400">hijau</span> jika tangan terdeteksi</li>
+                                <li>Tahan isyarat huruf selama 3 detik untuk auto-save</li>
+                                <li>Klik "Ucapkan" untuk mendengar kata yang terbentuk</li>
+                            </ol>
+                        </div>
+                        <div>
+                            <p class="font-medium text-white mb-2">Tips:</p>
+                            <ul class="list-disc list-inside space-y-1">
+                                <li>Gunakan pencahayaan yang cukup</li>
+                                <li>Pastikan latar belakang kontras dengan kulit</li>
+                                <li>Kotak <span class="text-red-400">merah</span> = tangan tidak terdeteksi</li>
+                                <li>Kotak <span class="text-green-400">hijau</span> = tangan terdeteksi</li>
+                            </ul>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Column: Results -->
+            <div class="space-y-6">
+                <!-- Current Prediction -->
+                <div class="card p-6 text-center">
+                    <h3 class="text-lg font-semibold mb-4">Hasil Deteksi</h3>
+                    <div class="prediction-letter no-hand" id="currentLetter">-</div>
+                    <div class="mt-4">
+                        <p class="text-sm text-gray-400 mb-2">Confidence</p>
+                        <div class="confidence-bar">
+                            <div class="confidence-fill" id="confidenceBar" style="width: 0%"></div>
+                        </div>
+                        <p class="text-2xl font-bold mt-2" id="confidenceText">0%</p>
+                    </div>
+                </div>
+
+                <!-- Top 5 Predictions -->
+                <div class="card p-4">
+                    <h3 class="text-lg font-semibold mb-4">Top 5 Prediksi</h3>
+                    <div id="top5List" class="space-y-2">
+                        <p class="text-gray-500 text-sm">Posisikan tangan dalam kotak</p>
+                    </div>
+                </div>
+
+                <!-- History -->
+                <div class="card p-4">
+                    <h3 class="text-lg font-semibold mb-4">Riwayat Deteksi</h3>
+                    <div id="historyList" class="space-y-2 max-h-48 overflow-y-auto">
+                        <p class="text-gray-500 text-sm">Belum ada riwayat</p>
+                    </div>
+                </div>
+
+                <!-- Alphabet Grid -->
+                <div class="card p-4">
+                    <h3 class="text-lg font-semibold mb-4">Alfabet BISINDO</h3>
+                    <div class="alphabet-grid" id="alphabetGrid">
+                        <!-- Will be populated by JavaScript -->
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Technical Info -->
+        <div class="card mt-6 p-4">
+            <h3 class="text-lg font-semibold mb-4">Informasi Teknis</h3>
+            <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 text-sm">
+                <div class="p-3 bg-white bg-opacity-5 rounded-lg">
+                    <p class="text-gray-400">Model</p>
+                    <p class="font-medium">MobileNetV2 (Transfer Learning)</p>
+                </div>
+                <div class="p-3 bg-white bg-opacity-5 rounded-lg">
+                    <p class="text-gray-400">Input Size</p>
+                    <p class="font-medium">224 x 224 piksel</p>
+                </div>
+                <div class="p-3 bg-white bg-opacity-5 rounded-lg">
+                    <p class="text-gray-400">Optimizer</p>
+                    <p class="font-medium">SGD</p>
+                </div>
+                <div class="p-3 bg-white bg-opacity-5 rounded-lg">
+                    <p class="text-gray-400">Akurasi Training</p>
+                    <p class="font-medium">99.83%</p>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="border-t border-gray-800 mt-8 py-6">
+        <div class="container mx-auto px-4 text-center text-sm text-gray-400">
+            <p>Project Akhir Computer Vision - Sistem Pengenalan Bahasa Isyarat BISINDO</p>
+            <p class="mt-1">Siti Nurvatika (F55123044) | Fransisca Aprilia Tarabu (F55123026) | I Wayan Arigayu Saputra (F55123044)</p>
+        </div>
+    </footer>
+
+    <script>
+        // State
+        let isCameraActive = false;
+        let currentPrediction = null;
+        let formedWord = '';
+        let history = [];
+        let predictionInterval = null;
+        let savedLetters = new Set();
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            // Create alphabet grid
+            const alphabetGrid = document.getElementById('alphabetGrid');
+            for (let i = 65; i <= 90; i++) {
+                const letter = String.fromCharCode(i);
+                const div = document.createElement('div');
+                div.className = 'alphabet-item';
+                div.id = `alpha-${letter}`;
+                div.textContent = letter;
+                alphabetGrid.appendChild(div);
+            }
+            
+            // Check model status
+            checkModelStatus();
+        });
+
+        // Check model status
+        async function checkModelStatus() {
+            try {
+                const response = await fetch('/model_status');
+                const data = await response.json();
+                
+                const statusEl = document.getElementById('modelStatus');
+                if (data.loaded) {
+                    statusEl.className = 'status-badge live';
+                    statusEl.innerHTML = '<span class="w-2 h-2 rounded-full bg-current pulse"></span><span>Model Ready</span>';
+                } else {
+                    statusEl.className = 'status-badge demo';
+                    statusEl.innerHTML = '<span class="w-2 h-2 rounded-full bg-current pulse"></span><span>Demo Mode</span>';
+                }
+            } catch (error) {
+                console.error('Error checking model status:', error);
+            }
+        }
+
+        // Start camera
+        async function startCamera() {
+            try {
+                const response = await fetch('/start_camera', { method: 'POST' });
+                const data = await response.json();
+                
+                if (data.status === 'success') {
+                    isCameraActive = true;
+                    document.getElementById('videoFeed').src = '/video_feed';
+                    document.getElementById('videoFeed').style.display = 'block';
+                    document.getElementById('videoPlaceholder').style.display = 'none';
+                    document.getElementById('startBtn').style.display = 'none';
+                    document.getElementById('stopBtn').style.display = 'flex';
+                    document.getElementById('handStatus').style.display = 'flex';
+                    document.getElementById('stabilityCard').style.display = 'block';
+                    
+                    // Start polling for predictions
+                    predictionInterval = setInterval(fetchCurrentPrediction, 200);
+                }
+            } catch (error) {
+                console.error('Error starting camera:', error);
+                alert('Gagal memulai kamera: ' + error.message);
+            }
+        }
+
+        // Stop camera
+        async function stopCamera() {
+            try {
+                const response = await fetch('/stop_camera', { method: 'POST' });
+                const data = await response.json();
+                
+                if (data.status === 'success') {
+                    isCameraActive = false;
+                    document.getElementById('videoFeed').style.display = 'none';
+                    document.getElementById('videoPlaceholder').style.display = 'flex';
+                    document.getElementById('startBtn').style.display = 'flex';
+                    document.getElementById('stopBtn').style.display = 'none';
+                    document.getElementById('handStatus').style.display = 'none';
+                    document.getElementById('stabilityCard').style.display = 'none';
+                    
+                    // Stop polling
+                    if (predictionInterval) {
+                        clearInterval(predictionInterval);
+                        predictionInterval = null;
+                    }
+                }
+            } catch (error) {
+                console.error('Error stopping camera:', error);
+            }
+        }
+
+        // Fetch current prediction
+        async function fetchCurrentPrediction() {
+            try {
+                const response = await fetch('/current_prediction');
+                const data = await response.json();
+                
+                currentPrediction = data;
+                updatePredictionDisplay(data);
+                updateHandStatus(data.hand_detected);
+                updateStabilityBar(data.stable_time || 0);
+                
+                // Check for auto-save
+                if (data.auto_saved) {
+                    showAutoSaveNotification();
+                    fetchHistory();
+                }
+                
+            } catch (error) {
+                console.error('Error fetching prediction:', error);
+            }
+        }
+
+        // Update hand status display
+        function updateHandStatus(isDetected) {
+            const statusEl = document.getElementById('handStatus');
+            const textEl = document.getElementById('handStatusText');
+            const addBtn = document.getElementById('addLetterBtn');
+            
+            if (isDetected) {
+                statusEl.className = 'hand-status detected';
+                textEl.textContent = 'Tangan Terdeteksi';
+                addBtn.disabled = false;
+            } else {
+                statusEl.className = 'hand-status not-detected';
+                textEl.textContent = 'Tidak ada tangan';
+                addBtn.disabled = true;
+            }
+        }
+
+        // Update stability bar
+        function updateStabilityBar(stableTime) {
+            const maxTime = 3.0;
+            const progress = Math.min((stableTime / maxTime) * 100, 100);
+            document.getElementById('stabilityBar').style.width = progress + '%';
+            document.getElementById('stabilityTime').textContent = `${stableTime.toFixed(1)}s / ${maxTime}s`;
+        }
+
+        // Show auto-save notification
+        function showAutoSaveNotification() {
+            const notif = document.getElementById('autoSaveNotif');
+            notif.style.display = 'block';
+            setTimeout(() => {
+                notif.style.display = 'none';
+            }, 2000);
+        }
+
+        // Update prediction display
+        function updatePredictionDisplay(prediction) {
+            const letterEl = document.getElementById('currentLetter');
+            
+            if (!prediction.hand_detected) {
+                letterEl.textContent = '-';
+                letterEl.className = 'prediction-letter no-hand';
+                document.getElementById('confidenceBar').style.width = '0%';
+                document.getElementById('confidenceText').textContent = '0%';
+                document.getElementById('top5List').innerHTML = '<p class="text-gray-500 text-sm">Posisikan tangan dalam kotak</p>';
+                
+                // Reset alphabet grid
+                document.querySelectorAll('.alphabet-item').forEach(el => {
+                    if (!el.classList.contains('saved')) {
+                        el.classList.remove('active');
+                    }
+                });
+                return;
+            }
+            
+            if (prediction.label) {
+                // Update main letter
+                letterEl.textContent = prediction.label;
+                letterEl.className = 'prediction-letter';
+                
+                // Update confidence
+                document.getElementById('confidenceBar').style.width = prediction.confidence + '%';
+                document.getElementById('confidenceText').textContent = prediction.confidence.toFixed(1) + '%';
+                
+                // Update alphabet grid
+                document.querySelectorAll('.alphabet-item').forEach(el => {
+                    if (!el.classList.contains('saved')) {
+                        el.classList.remove('active');
+                    }
+                });
+                const activeEl = document.getElementById(`alpha-${prediction.label}`);
+                if (activeEl) {
+                    activeEl.classList.add('active');
+                }
+                
+                // Update top 5
+                if (prediction.top5 && prediction.top5.length > 0) {
+                    const top5Html = prediction.top5.map(p => `
+                        <div class="flex items-center justify-between p-2 bg-white bg-opacity-5 rounded">
+                            <span class="font-mono font-bold">${p.label}</span>
+                            <div class="flex items-center gap-2 flex-1 mx-4">
+                                <div class="flex-1 confidence-bar">
+                                    <div class="confidence-fill" style="width: ${p.confidence}%"></div>
+                                </div>
+                            </div>
+                            <span class="text-sm text-gray-400">${p.confidence.toFixed(1)}%</span>
+                        </div>
+                    `).join('');
+                    document.getElementById('top5List').innerHTML = top5Html;
+                }
+            }
+        }
+
+        // Add current letter to word (manual)
+        async function addCurrentLetter() {
+            if (currentPrediction && currentPrediction.label && currentPrediction.hand_detected) {
+                try {
+                    await fetch('/add_to_history', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            letter: currentPrediction.label,
+                            confidence: currentPrediction.confidence
+                        })
+                    });
+                    
+                    // Reset stability untuk huruf baru
+                    await fetch('/reset_stable', { method: 'POST' });
+                    
+                    fetchHistory();
+                } catch (error) {
+                    console.error('Error adding letter:', error);
+                }
+            }
+        }
+
+        // Fetch history from server
+        async function fetchHistory() {
+            try {
+                const response = await fetch('/get_history');
+                const data = await response.json();
+                
+                history = data.history;
+                formedWord = data.word;
+                
+                updateWordDisplay();
+                updateHistoryDisplay();
+                
+                // Enable speak button if there's a word
+                document.getElementById('speakBtn').disabled = formedWord.length === 0;
+                document.getElementById('speakWordBtn').disabled = formedWord.length === 0;
+                
+            } catch (error) {
+                console.error('Error fetching history:', error);
+            }
+        }
+
+        // Update word display
+        function updateWordDisplay() {
+            const wordEl = document.getElementById('formedWord');
+            if (formedWord.length > 0) {
+                wordEl.textContent = formedWord;
+                
+                // Mark saved letters in alphabet grid
+                savedLetters.clear();
+                for (let letter of formedWord) {
+                    savedLetters.add(letter);
+                    const el = document.getElementById(`alpha-${letter}`);
+                    if (el) el.classList.add('saved');
+                }
+            } else {
+                wordEl.innerHTML = '<span class="text-gray-500">Belum ada huruf</span>';
+                
+                // Clear saved markers
+                document.querySelectorAll('.alphabet-item.saved').forEach(el => {
+                    el.classList.remove('saved');
+                });
+                savedLetters.clear();
+            }
+        }
+
+        // Clear word
+        async function clearWord() {
+            try {
+                await fetch('/clear_history', { method: 'POST' });
+                formedWord = '';
+                history = [];
+                updateWordDisplay();
+                document.getElementById('historyList').innerHTML = '<p class="text-gray-500 text-sm">Belum ada riwayat</p>';
+                document.getElementById('speakBtn').disabled = true;
+                document.getElementById('speakWordBtn').disabled = true;
+            } catch (error) {
+                console.error('Error clearing word:', error);
+            }
+        }
+
+        // Update history display
+        function updateHistoryDisplay() {
+            if (history.length === 0) {
+                document.getElementById('historyList').innerHTML = '<p class="text-gray-500 text-sm">Belum ada riwayat</p>';
+                return;
+            }
+            
+            const historyHtml = history.slice().reverse().map((item, idx) => `
+                <div class="history-item ${item.auto_saved ? 'auto-saved' : ''}">
+                    <span class="font-mono font-bold text-lg">${item.letter}</span>
+                    <span class="text-sm text-gray-400">${item.confidence.toFixed(1)}%</span>
+                    <span class="text-xs text-gray-500 ml-auto">${item.time}</span>
+                    ${item.auto_saved ? '<span class="text-xs text-green-400">auto</span>' : ''}
+                </div>
+            `).join('');
+            document.getElementById('historyList').innerHTML = historyHtml;
+        }
+
+        // Indonesian letter pronunciation mapping
+        const indonesianLetters = {
+            'A': 'a',
+            'B': 'be',
+            'C': 'ce',
+            'D': 'de',
+            'E': 'e',
+            'F': 'ef',
+            'G': 'ge',
+            'H': 'ha',
+            'I': 'i',
+            'J': 'je',
+            'K': 'ka',
+            'L': 'el',
+            'M': 'em',
+            'N': 'en',
+            'O': 'o',
+            'P': 'pe',
+            'Q': 'ki',
+            'R': 'er',
+            'S': 'es',
+            'T': 'te',
+            'U': 'u',
+            'V': 've',
+            'W': 'we',
+            'X': 'eks',
+            'Y': 'ye',
+            'Z': 'zet'
+        };
+
+        // Get Indonesian voice
+        let indonesianVoice = null;
+        function loadVoices() {
+            const voices = window.speechSynthesis.getVoices();
+            // Try to find Indonesian voice
+            indonesianVoice = voices.find(voice => voice.lang.includes('id')) ||
+                             voices.find(voice => voice.lang.includes('ID')) ||
+                             voices.find(voice => voice.name.toLowerCase().includes('indonesia'));
+        }
+
+        // Text-to-Speech function - Spell mode (huruf per huruf)
+        function speakWord() {
+            if (formedWord.length === 0) return;
+            
+            // Cancel any ongoing speech
+            window.speechSynthesis.cancel();
+            
+            const btn = document.getElementById('speakBtn');
+            btn.classList.add('opacity-50');
+            btn.disabled = true;
+            
+            // Convert letters to Indonesian pronunciation
+            const letters = formedWord.split('');
+            const indonesianPronunciation = letters.map(l => indonesianLetters[l.toUpperCase()] || l).join(', ');
+            
+            // Create utterance for spelling
+            const spellUtterance = new SpeechSynthesisUtterance(indonesianPronunciation);
+            spellUtterance.lang = 'id-ID';
+            spellUtterance.rate = 0.7;
+            spellUtterance.pitch = 1;
+            if (indonesianVoice) {
+                spellUtterance.voice = indonesianVoice;
+            }
+            
+            spellUtterance.onend = () => {
+                // After spelling, say the full word
+                setTimeout(() => {
+                    const wordUtterance = new SpeechSynthesisUtterance(formedWord);
+                    wordUtterance.lang = 'id-ID';
+                    wordUtterance.rate = 0.8;
+                    wordUtterance.pitch = 1;
+                    if (indonesianVoice) {
+                        wordUtterance.voice = indonesianVoice;
+                    }
+                    wordUtterance.onend = () => {
+                        btn.classList.remove('opacity-50');
+                        btn.disabled = false;
+                    };
+                    window.speechSynthesis.speak(wordUtterance);
+                }, 500);
+            };
+            
+            window.speechSynthesis.speak(spellUtterance);
+        }
+
+        // Speak only the full word (without spelling)
+        function speakWordOnly() {
+            if (formedWord.length === 0) return;
+            
+            window.speechSynthesis.cancel();
+            
+            const utterance = new SpeechSynthesisUtterance(formedWord);
+            utterance.lang = 'id-ID';
+            utterance.rate = 0.8;
+            utterance.pitch = 1;
+            if (indonesianVoice) {
+                utterance.voice = indonesianVoice;
+            }
+            
+            window.speechSynthesis.speak(utterance);
+        }
+
+        // Load voices when available
+        window.speechSynthesis.onvoiceschanged = loadVoices;
+        // Also try to load immediately
+        loadVoices();
+    </script>
+</body>
+</html>
